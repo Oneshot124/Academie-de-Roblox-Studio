@@ -43,6 +43,23 @@ nav button[aria-current=true]:hover{background:#fff}
 .bloc .ligne div{padding:0}
 .bloc .piste{background:#e3edf8;border-radius:99px;height:16px;overflow:hidden}
 .bloc .barre{height:100%;border-radius:99px;background:linear-gradient(90deg,#1668b8,#4fb3f6)}
+
+main{max-width:1150px}
+.bloc{transition:transform .15s}
+.bloc:hover{transform:translateY(-2px)}
+.banniere{display:flex;gap:16px;align-items:center;background:linear-gradient(110deg,#0b3a6e,#2f8fe0);color:#fff;border-radius:14px;padding:18px 22px}
+.banniere img{width:64px;height:64px;border-radius:50%;border:3px solid #fff}
+.banniere h2,.banniere p{margin:2px 0}
+.heure{margin-left:auto;font-size:1.8rem;font-weight:700}
+.tuiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.tuile{background:#fff;border-radius:12px;padding:14px;border-top:5px solid var(--c);box-shadow:0 4px 14px #14508c1a}
+.tuile b{display:block;font-size:1.7rem;color:var(--c)}
+.semaine{display:grid;grid-template-columns:repeat(5,minmax(135px,1fr));gap:8px;overflow-x:auto}
+.cours{border-radius:8px;padding:10px;margin-bottom:8px;border-left:6px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#fff);font-size:.9rem}
+.cours b,.cours span{display:block}
+.coche{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #e3edf8;cursor:pointer}
+.coche input{width:18px;height:18px;margin:0}
+.coche:has(:checked) span{text-decoration:line-through;opacity:.55}
 </style>
 </head>
 <body>
@@ -62,7 +79,7 @@ nav button[aria-current=true]:hover{background:#fff}
 <script>
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
-const PROFS = ['1356211419028127845']; // identifiants Discord des profs, ex. 
+const PROFS = [];              // identifiants Discord des profs, ex. ['123456789012345678']
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -73,11 +90,14 @@ const PAGES = {
     'Accueil': [['Prochain cours', ['Lundi 9 h : Scripting Luau']], ['À rendre', ['Sauvegarde avec DataStore, pour lundi']]],
     'Emploi du temps': [['Lundi', ['9 h : Scripting Luau', '14 h : Building']], ['Mardi', ['10 h : Game design']]],
     'Devoirs': [['Scripting Luau', ['Sauvegarde avec DataStore, pour lundi']], ['Building', ['Lobby low-poly, pour mercredi']]],
-    'Notes': [['Scripting Luau', ['18,5 / 20 : RemoteEvents']], ['Building', ['16,5 / 20 : Temple en ruine']]]
+    'Notes': [['Appréciation', ['Très bon trimestre, continue !']]],
+    'Messagerie': []
   },
   prof: {
     'Accueil': [['Mes cours', ['Lundi 9 h : Scripting Luau, classe A']], ['À corriger', ['Sauvegarde avec DataStore']]],
     'Cahier de textes': [],
+    'Appel': [],
+    'Messagerie': [],
     'Classes': [['Classe A', ['Liste des élèves à ajouter']]]
   }
 };
@@ -103,6 +123,67 @@ function graphique() {
   return b;
 }
 
+// ===== Interface (données d'exemple) =====
+let moi = { nom: '', avatar: '' };
+const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
+const COURS = [
+  [0, '09:00', 'Scripting Luau', 'Mme Luau', '#1668b8'], [0, '14:00', 'Building', 'M. Builderman', '#e67e22'],
+  [1, '10:00', 'Game design', 'Mme UX', '#8e44ad'], [2, '09:30', 'Animation', 'M. Rig', '#16a085'],
+  [3, '09:00', 'Optimisation', 'M. Builderman', '#c0392b'], [4, '14:00', 'Game Jam', 'Tous les profs', '#2c3e90']
+];
+const carteCours = ([, h, m, p, c]) => `<div class="cours" style="--c:${c}"><b>${m}</b><span>${h} · ${p}</span></div>`;
+
+function large(titre, html) {
+  const b = bloc(titre, []); b.classList.add('large'); b.lastChild.innerHTML = html; return b;
+}
+
+function cases(titre, cle, lignes) {
+  const b = large(titre, '');
+  let faits = [];
+  try { faits = JSON.parse(localStorage.getItem(cle)) || []; } catch {}
+  lignes.forEach(t => {
+    const l = document.createElement('label'); l.className = 'coche';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = faits.includes(t);
+    const x = document.createElement('span'); x.textContent = t;
+    c.onchange = () => {
+      faits = c.checked ? [...faits, t] : faits.filter(f => f !== t);
+      localStorage.setItem(cle, JSON.stringify(faits));
+    };
+    l.append(c, x); b.lastChild.append(l);
+  });
+  return b;
+}
+
+function accueil(role) {
+  const ban = document.createElement('div'); ban.className = 'banniere large';
+  ban.innerHTML = '<img alt=""><div><h2></h2><p></p></div><span class="heure"></span>';
+  ban.querySelector('img').src = moi.avatar;
+  ban.querySelector('h2').textContent = 'Bonjour ' + moi.nom + ' !';
+  ban.querySelector('p').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  ban.querySelector('.heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const tuiles = document.createElement('div'); tuiles.className = 'tuiles large';
+  const infos = role === 'prof'
+    ? [['3', 'cours cette semaine'], ['12', 'copies à corriger'], ['24', 'élèves'], ['2', 'messages']]
+    : [['16,8', 'moyenne générale'], ['3', 'devoirs à faire'], ['1', 'absence'], ['2', 'messages']];
+  tuiles.innerHTML = infos.map(([n, t], i) => `<div class="tuile" style="--c:${['#1668b8', '#e67e22', '#c0392b', '#16a085'][i]}"><b>${n}</b>${t}</div>`).join('');
+  return [ban, tuiles,
+    bloc('Actualités', ['Game Jam vendredi à 14 h', 'Conseil de classe le 18 décembre']),
+    bloc('Prochains cours', ['Lundi 09:00 : Scripting Luau', 'Lundi 14:00 : Building'])];
+}
+
+setInterval(() => {
+  const h = document.querySelector('.heure');
+  if (h) h.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}, 10000);
+
+function special(role, page) {
+  if (page === 'Accueil') return accueil(role);
+  if (page === 'Emploi du temps') return [large('Ma semaine', '<div class="semaine">' + JOURS.map((j, i) => `<div><h4>${j}</h4>${COURS.filter(c => c[0] === i).map(carteCours).join('')}</div>`).join('') + '</div>')];
+  if (page === 'Devoirs') return [cases('À faire (coche quand c’est fini)', 'faits', ['Scripting Luau : sauvegarde avec DataStore', 'Building : lobby low-poly', 'Animation : combo d’épée'])];
+  if (page === 'Appel') return [cases('Coche les élèves présents', 'appel', ['Élève 1', 'Élève 2', 'Élève 3', 'Élève 4'])];
+  if (page === 'Messagerie') return [bloc('Vie scolaire', ['Pense à justifier ton absence.']), bloc('Mme Luau', ['Très bon travail sur le dernier TP !'])];
+}
+
 function lireDevoirs() {
   try { return JSON.parse(localStorage.getItem('devoirs')) || []; } catch { return []; }
 }
@@ -110,7 +191,7 @@ function lireDevoirs() {
 function afficher(role, page) {
   [...$('menu').children].forEach(b => b.setAttribute('aria-current', b.textContent === page));
   const zone = $('contenu');
-  zone.replaceChildren(...PAGES[role][page].map(([t, l]) => bloc(t, l)));
+  zone.replaceChildren(...(special(role, page) || PAGES[role][page].map(([t, l]) => bloc(t, l))));
   if (page === 'Notes') zone.prepend(graphique());
   if (page === 'Devoirs' || page === 'Cahier de textes') {
     const ajouts = lireDevoirs();
@@ -145,12 +226,13 @@ async function ouvrir({ token, role }) {
   const u = await r.json();
   if (role === 'prof' && !PROFS.includes(u.id)) {
     sessionStorage.removeItem('session');
-    $('msg').textContent = 'Ce compte n’est pas déclaré comme professeur. Identifiant Discord : ' + u.id;
+    $('msg').textContent = 'Ce compte n’est pas déclaré comme professeur. Identifiant Discord : ' + u.id + ' (profs enregistrés dans ce fichier : ' + PROFS.length + ')';
     return;
   }
   sessionStorage.setItem('session', JSON.stringify({ token, role }));
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
+  moi = { nom: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png' };
   $('nom').textContent = (u.global_name || u.username) + (role === 'prof' ? ' (professeur)' : ' (élève)');
   $('menu').replaceChildren(...Object.keys(PAGES[role]).map(nom => {
     const b = document.createElement('button');
