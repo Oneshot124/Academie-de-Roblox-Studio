@@ -24,6 +24,25 @@ main{max-width:980px;margin:24px auto;padding:0 14px}
 .choix .btn{width:100%;margin-top:8px}
 input{width:100%;padding:9px;margin-bottom:8px;border:1px solid #9db6d3;border-radius:5px;font:inherit}
 #msg{color:#a31621;text-align:center;overflow-wrap:anywhere}
+
+body{background:linear-gradient(180deg,#d9e9fb,#f4f8fd 320px) no-repeat #f4f8fd;min-height:100vh}
+header{background:linear-gradient(100deg,#0b3a6e,#1668b8);padding:18px 24px;box-shadow:0 2px 10px #0b3a6e40}
+h1{font-size:1.35rem}
+nav{gap:4px;padding-top:6px}
+nav button{border-radius:8px 8px 0 0}
+nav button:hover{background:#ffffff26}
+nav button[aria-current=true]:hover{background:#fff}
+.bloc{border:0;border-radius:14px;box-shadow:0 6px 20px #14508c1f}
+.bloc h2{background:#fff;border-bottom:3px solid #2f80d1;padding:13px 16px;font-size:1.02rem}
+.bloc div p{background:#eef5fd;border-left:4px solid #2f80d1;border-radius:6px;padding:10px 12px}
+.btn{border-radius:9px;font-weight:600;background:#1668b8}
+.btn:hover{background:#0b3a6e}
+.choix{margin-top:8vh;max-width:640px}
+.large{grid-column:1/-1}
+.ligne{display:grid;grid-template-columns:minmax(90px,140px) 1fr 48px;gap:10px;align-items:center;margin-bottom:12px}
+.bloc .ligne div{padding:0}
+.bloc .piste{background:#e3edf8;border-radius:99px;height:16px;overflow:hidden}
+.bloc .barre{height:100%;border-radius:99px;background:linear-gradient(90deg,#1668b8,#4fb3f6)}
 </style>
 </head>
 <body>
@@ -43,7 +62,7 @@ input{width:100%;padding:9px;margin-bottom:8px;border:1px solid #9db6d3;border-r
 <script>
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
-const PROFS = [1356211419028127845];              // identifiants Discord des profs, ex. ['123456789012345678']
+const PROFS = [];              // identifiants Discord des profs, ex. ['123456789012345678']
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -72,6 +91,18 @@ function bloc(titre, lignes) {
   return b;
 }
 
+// Exemples de notes sur 20
+const NOTES = [['Scripting Luau', 18.5], ['Building', 16.5], ['Animation', 15], ['Game design', 17]];
+
+function graphique() {
+  const b = bloc('Mes notes sur 20', []);
+  b.classList.add('large');
+  b.lastChild.innerHTML = NOTES.map(([nom, n]) =>
+    `<div class="ligne"><span>${nom}</span><div class="piste"><div class="barre" style="width:${n * 5}%"></div></div><strong>${String(n).replace('.', ',')}</strong></div>`
+  ).join('');
+  return b;
+}
+
 function lireDevoirs() {
   try { return JSON.parse(localStorage.getItem('devoirs')) || []; } catch { return []; }
 }
@@ -80,6 +111,7 @@ function afficher(role, page) {
   [...$('menu').children].forEach(b => b.setAttribute('aria-current', b.textContent === page));
   const zone = $('contenu');
   zone.replaceChildren(...PAGES[role][page].map(([t, l]) => bloc(t, l)));
+  if (page === 'Notes') zone.prepend(graphique());
   if (page === 'Devoirs' || page === 'Cahier de textes') {
     const ajouts = lireDevoirs();
     if (ajouts.length) zone.append(bloc('Ajoutés par un professeur', ajouts));
