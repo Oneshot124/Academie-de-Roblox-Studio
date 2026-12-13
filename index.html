@@ -60,12 +60,25 @@ main{max-width:1150px}
 .coche{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #e3edf8;cursor:pointer}
 .coche input{width:18px;height:18px;margin:0}
 .coche:has(:checked) span{text-decoration:line-through;opacity:.55}
+
+header{margin:10px 10px 0;border-radius:22px;padding:12px 20px}
+#qui{display:flex;align-items:center;gap:12px}
+#qui[hidden]{display:none}
+#photo{width:50px;height:50px;border-radius:50%;border:3px solid #fff;background:#fff}
+#nom{font-weight:700;line-height:1.3;white-space:pre-line}
+nav{margin:8px 10px 0;border-radius:99px;padding:6px;justify-content:center}
+nav button,nav button[aria-current=true]{border:0;border-radius:99px;padding:9px 16px}
+.bloc,.banniere{border-radius:24px}
+.tuile,.cours{border-radius:18px}
+.bloc div p{border-radius:14px}
+.btn,input{border-radius:99px}
+.coche input{border-radius:6px}
 </style>
 </head>
 <body>
 <header>
   <h1>Académie de Roblox Studio</h1>
-  <span id="qui" hidden><span id="nom"></span> <button class="btn" id="sortir">Se déconnecter</button></span>
+  <span id="qui" hidden><img id="photo" alt="Photo de profil"><span id="nom"></span> <button class="btn" id="sortir">Se déconnecter</button></span>
 </header>
 <nav id="menu" hidden></nav>
 <main>
@@ -74,12 +87,14 @@ main{max-width:1150px}
     <div class="bloc"><h2>Espace élève</h2><div><p>Emploi du temps, devoirs et notes.</p><button class="btn" data-role="eleve">Se connecter avec Discord</button></div></div>
     <div class="bloc"><h2>Espace professeur</h2><div><p>Réservé à l’équipe pédagogique.</p><button class="btn" data-role="prof">Se connecter avec Discord</button></div></div>
   </section>
+  <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
 </main>
 <script>
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
-const PROFS = ['1578426858045841459'];  // identifiants Discord des profs, ex. ['123456789012345678']
+const CLASSE = '4M';           // classe affichée pour les élèves
+const MOT_DE_PASSE_PROF = 'test'; // mot de passe commun à tous les profs
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -94,11 +109,11 @@ const PAGES = {
     'Messagerie': []
   },
   prof: {
-    'Accueil': [['Mes cours', ['Lundi 9 h : Scripting Luau, classe A']], ['À corriger', ['Sauvegarde avec DataStore']]],
+    'Accueil': [['Mes cours', ['Lundi 9 h : Scripting Luau, classe 4M']], ['À corriger', ['Sauvegarde avec DataStore']]],
     'Cahier de textes': [],
     'Appel': [],
     'Messagerie': [],
-    'Classes': [['Classe A', ['Liste des élèves à ajouter']]]
+    'Classes': [['Classe 4M', ['Liste des élèves à ajouter']]]
   }
 };
 
@@ -159,7 +174,7 @@ function accueil(role) {
   ban.innerHTML = '<img alt=""><div><h2></h2><p></p></div><span class="heure"></span>';
   ban.querySelector('img').src = moi.avatar;
   ban.querySelector('h2').textContent = 'Bonjour ' + moi.nom + ' !';
-  ban.querySelector('p').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  ban.querySelector('p').textContent = (role === 'prof' ? 'Professeur · ' : 'Élève de ' + CLASSE + ' · ') + new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   ban.querySelector('.heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const tuiles = document.createElement('div'); tuiles.className = 'tuiles large';
   const infos = role === 'prof'
@@ -220,20 +235,35 @@ function connecter(role) {
   });
 }
 
-async function ouvrir({ token, role }) {
+function demanderMotDePasse(session) {
+  const zone = $('mdp');
+  $('accueil').hidden = true;
+  zone.hidden = false;
+  zone.innerHTML = '<h2>Mot de passe professeur</h2><form><input type="password" required aria-label="Mot de passe" placeholder="Mot de passe"><button class="btn">Entrer</button></form><div><p id="res" hidden></p></div>';
+  const f = zone.querySelector('form');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (f.querySelector('input').value === MOT_DE_PASSE_PROF) {
+      zone.hidden = true;
+      await ouvrir({ ...session, valide: true });
+    } else {
+      $('res').hidden = false;
+      $('res').textContent = 'Mot de passe incorrect.';
+    }
+  };
+}
+
+async function ouvrir({ token, role, valide }) {
   const r = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: 'Bearer ' + token } });
   if (!r.ok) throw new Error('session refusée');
   const u = await r.json();
-  if (role === 'prof' && !PROFS.includes(u.id)) {
-    sessionStorage.removeItem('session');
-    $('msg').textContent = 'Ce compte n’est pas déclaré comme professeur. Identifiant Discord : ' + u.id + ' (profs enregistrés dans ce fichier : ' + PROFS.length + ')';
-    return;
-  }
-  sessionStorage.setItem('session', JSON.stringify({ token, role }));
+  if (role === 'prof' && !valide) return demanderMotDePasse({ token, role });
+  sessionStorage.setItem('session', JSON.stringify({ token, role, valide }));
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
   moi = { nom: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png' };
-  $('nom').textContent = (u.global_name || u.username) + (role === 'prof' ? ' (professeur)' : ' (élève)');
+  $('nom').textContent = (u.global_name || u.username) + (role === 'prof' ? '\nProfesseur' : '\nClasse ' + CLASSE);
+  $('photo').src = moi.avatar;
   $('menu').replaceChildren(...Object.keys(PAGES[role]).map(nom => {
     const b = document.createElement('button');
     b.textContent = nom; b.onclick = () => afficher(role, nom);
