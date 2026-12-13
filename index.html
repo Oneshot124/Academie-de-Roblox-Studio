@@ -73,6 +73,11 @@ nav button,nav button[aria-current=true]{border:0;border-radius:99px;padding:9px
 .bloc div p{border-radius:14px}
 .btn,input{border-radius:99px}
 .coche input{border-radius:6px}
+select,textarea{width:100%;padding:9px 14px;margin-bottom:8px;border:1px solid #9db6d3;border-radius:14px;font:inherit}
+input[type=checkbox]{width:18px}
+input[type=color]{width:60px;height:36px;padding:2px}
+.jour{background:#14508c;color:#fff;text-align:center;border-radius:99px;padding:7px;margin:0 0 10px}
+.suppr{margin:6px 0 0 auto;border:0;border-radius:99px;padding:5px 12px;background:#fde3e3;color:#a31621;cursor:pointer}
 </style>
 </head>
 <body>
@@ -108,13 +113,7 @@ const PAGES = {
     'Notes': [['Appréciation', ['Très bon trimestre, continue !']]],
     'Messagerie': []
   },
-  prof: {
-    'Accueil': [['Mes cours', ['Lundi 9 h : Scripting Luau, classe 4M']], ['À corriger', ['Sauvegarde avec DataStore']]],
-    'Cahier de textes': [],
-    'Appel': [],
-    'Messagerie': [],
-    'Classes': [['Classe 4M', ['Liste des élèves à ajouter']]]
-  }
+  prof: { 'Accueil': [], 'Emploi du temps': [], 'Devoirs': [], 'Élèves': [], 'Appel': [], 'Messagerie': [] }
 };
 
 function bloc(titre, lignes) {
@@ -141,7 +140,7 @@ function graphique() {
 // ===== Interface (données d'exemple) =====
 let moi = { nom: '', avatar: '' };
 const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
-const COURS = [
+let COURS = [
   [0, '09:00', 'Scripting Luau', 'Mme Luau', '#1668b8'], [0, '14:00', 'Building', 'M. Builderman', '#e67e22'],
   [1, '10:00', 'Game design', 'Mme UX', '#8e44ad'], [2, '09:30', 'Animation', 'M. Rig', '#16a085'],
   [3, '09:00', 'Optimisation', 'M. Builderman', '#c0392b'], [4, '14:00', 'Game Jam', 'Tous les profs', '#2c3e90']
@@ -177,13 +176,14 @@ function accueil(role) {
   ban.querySelector('p').textContent = (role === 'prof' ? 'Professeur · ' : 'Élève de ' + CLASSE + ' · ') + new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   ban.querySelector('.heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const tuiles = document.createElement('div'); tuiles.className = 'tuiles large';
+  const nbDevoirs = lire('devoirs2', []).length;
   const infos = role === 'prof'
-    ? [['3', 'cours cette semaine'], ['12', 'copies à corriger'], ['24', 'élèves'], ['2', 'messages']]
-    : [['16,8', 'moyenne générale'], ['3', 'devoirs à faire'], ['1', 'absence'], ['2', 'messages']];
+    ? [[COURS.length, 'cours par semaine'], [nbDevoirs, 'devoirs donnés'], [lire('eleves', []).length, 'élèves'], [2, 'messages']]
+    : [['16,8', 'moyenne générale'], [nbDevoirs, 'devoirs'], [COURS.length, 'cours par semaine'], [2, 'messages']];
   tuiles.innerHTML = infos.map(([n, t], i) => `<div class="tuile" style="--c:${['#1668b8', '#e67e22', '#c0392b', '#16a085'][i]}"><b>${n}</b>${t}</div>`).join('');
   return [ban, tuiles,
     bloc('Actualités', ['Game Jam vendredi à 14 h', 'Conseil de classe le 18 décembre']),
-    bloc('Prochains cours', ['Lundi 09:00 : Scripting Luau', 'Lundi 14:00 : Building'])];
+    bloc('Cours de la semaine', COURS.slice(0, 3).map(c => JOURS[c[0]] + ' ' + c[1] + ' : ' + c[2]))];
 }
 
 setInterval(() => {
@@ -191,16 +191,96 @@ setInterval(() => {
   if (h) h.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }, 10000);
 
-function special(role, page) {
-  if (page === 'Accueil') return accueil(role);
-  if (page === 'Emploi du temps') return [large('Ma semaine', '<div class="semaine">' + JOURS.map((j, i) => `<div><h4>${j}</h4>${COURS.filter(c => c[0] === i).map(carteCours).join('')}</div>`).join('') + '</div>')];
-  if (page === 'Devoirs') return [cases('À faire (coche quand c’est fini)', 'faits', ['Scripting Luau : sauvegarde avec DataStore', 'Building : lobby low-poly', 'Animation : combo d’épée'])];
-  if (page === 'Appel') return [cases('Coche les élèves présents', 'appel', ['Élève 1', 'Élève 2', 'Élève 3', 'Élève 4'])];
-  if (page === 'Messagerie') return [bloc('Vie scolaire', ['Pense à justifier ton absence.']), bloc('Mme Luau', ['Très bon travail sur le dernier TP !'])];
+// ===== Données enregistrées dans ce navigateur =====
+const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const ecrire = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+COURS = lire('edt', COURS);
+const jourFr = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function edt(prof) {
+  const b = large('Emploi du temps de la ' + CLASSE, '<div class="semaine">' + JOURS.map((j, i) => `<div><h4 class="jour">${j}</h4>${
+    COURS.map((c, n) => ({ c, n })).filter(x => x.c[0] === i).sort((a, z) => a.c[1].localeCompare(z.c[1])).map(({ c: [, h, m, p, col, salle], n }) =>
+      `<div class="cours" style="--c:${esc(col)}"><b>${esc(m)}</b><span>${esc(h)} · ${esc(p)}</span><span>${esc(salle || '')}</span>${prof ? `<button class="suppr" data-n="${n}">Supprimer</button>` : ''}</div>`).join('') || '<p>Pas de cours</p>'}</div>`).join('') + '</div>');
+  if (!prof) return [b];
+  b.querySelectorAll('.suppr').forEach(x => x.onclick = () => { COURS.splice(x.dataset.n, 1); ecrire('edt', COURS); afficher('prof', 'Emploi du temps'); });
+  return [b, formulaire('Ajouter un cours', `<select name="jour">${JOURS.map((j, i) => `<option value="${i}">${j}</option>`).join('')}</select>
+    <input name="h" type="time" required><input name="m" required placeholder="Matière"><input name="p" required placeholder="Professeur"><input name="salle" placeholder="Salle"><label>Couleur <input name="col" type="color" value="#1668b8"></label>`, d => {
+    COURS.push([Number(d.jour), d.h, d.m, d.p, d.col, d.salle]); ecrire('edt', COURS); afficher('prof', 'Emploi du temps');
+  })];
 }
 
-function lireDevoirs() {
-  try { return JSON.parse(localStorage.getItem('devoirs')) || []; } catch { return []; }
+function formulaire(titre, champs, action) {
+  const b = large(titre, `<form>${champs}<button class="btn">Ajouter</button></form>`);
+  const f = b.querySelector('form');
+  f.onsubmit = e => { e.preventDefault(); action(Object.fromEntries(new FormData(f))); };
+  return b;
+}
+
+function devoirs(prof) {
+  const liste = lire('devoirs2', []).sort((a, z) => a.date.localeCompare(z.date));
+  const faits = lire('faits', []);
+  const cartes = liste.map(d => {
+    const b = bloc(d.matiere + ' · pour ' + jourFr(d.date), [d.titre, d.texte].filter(Boolean));
+    const x = document.createElement(prof ? 'button' : 'label');
+    if (prof) {
+      x.className = 'btn'; x.textContent = 'Supprimer';
+      x.onclick = () => { ecrire('devoirs2', liste.filter(y => y.id !== d.id)); afficher('prof', 'Devoirs'); };
+    } else {
+      x.className = 'coche'; x.innerHTML = '<input type="checkbox"> J’ai terminé';
+      const c = x.firstChild; c.checked = faits.includes(d.id);
+      c.onchange = () => ecrire('faits', c.checked ? [...lire('faits', []), d.id] : lire('faits', []).filter(i => i !== d.id));
+    }
+    b.lastChild.append(x);
+    return b;
+  });
+  if (!liste.length) cartes.push(bloc('Devoirs', ['Aucun devoir pour le moment.']));
+  if (prof) cartes.unshift(formulaire('Donner un devoir', '<input name="matiere" required placeholder="Matière"><input name="titre" required placeholder="Titre"><textarea name="texte" rows="3" placeholder="Consignes"></textarea><label>Pour le <input name="date" type="date" required></label>', d => {
+    ecrire('devoirs2', [...liste, { ...d, id: crypto.randomUUID() }]); afficher('prof', 'Devoirs');
+  }));
+  return cartes;
+}
+
+function eleves() {
+  const liste = lire('eleves', []);
+  const b = large(`Élèves de la ${CLASSE} (${liste.length})`, liste.map((n, i) => `<div class="coche"><span>${esc(n)}</span><button class="suppr" data-n="${i}">Retirer</button></div>`).join('') || '<p>Aucun élève pour le moment.</p>');
+  b.querySelectorAll('.suppr').forEach(x => x.onclick = () => { liste.splice(x.dataset.n, 1); ecrire('eleves', liste); afficher('prof', 'Élèves'); });
+  return [formulaire('Ajouter un élève', '<input name="nom" required placeholder="Prénom et nom">', d => {
+    if (!liste.includes(d.nom.trim()) && d.nom.trim()) ecrire('eleves', [...liste, d.nom.trim()].sort((a, z) => a.localeCompare(z)));
+    afficher('prof', 'Élèves');
+  }), b];
+}
+
+function appel(choix = 0) {
+  const liste = lire('eleves', []);
+  if (!liste.length) return [bloc('Appel', ['Ajoute d’abord tes élèves dans l’onglet Élèves.'])];
+  const maintenant = new Date(), jour = maintenant.toLocaleDateString('sv');
+  const cours = COURS.filter(c => c[0] === maintenant.getDay() - 1).map(c => c[1] + ' ' + c[2]);
+  if (!cours.length) cours.push('Appel du jour');
+  const cle = jour + ' ' + cours[choix], tous = lire('appels', {}), fait = tous[cle];
+  const noms = fait ? fait.noms : liste;
+  const b = large('Appel du ' + jourFr(jour), `<select>${cours.map((c, i) => `<option value="${i}" ${i === choix ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <p>${fait ? `Appel terminé : ${fait.absents.length} absent(s). Il ne peut plus être modifié.` : 'Coche les élèves ABSENTS.'}</p>
+    ${noms.map(n => `<label class="coche"><input type="checkbox" value="${esc(n)}" ${fait ? 'disabled' + (fait.absents.includes(n) ? ' checked' : '') : ''}> ${esc(n)}</label>`).join('')}
+    ${fait ? '' : '<p><label class="coche"><input type="checkbox" id="fini"> Appel fini</label></p>'}`);
+  b.querySelector('select').onchange = e => $('contenu').replaceChildren(...appel(Number(e.target.value)));
+  const fini = b.querySelector('#fini');
+  if (fini) fini.onchange = () => {
+    const absents = [...b.querySelectorAll('input[value]:checked')].map(c => c.value);
+    ecrire('appels', { ...lire('appels', {}), [cle]: { noms: liste, absents } });
+    $('contenu').replaceChildren(...appel(choix));
+  };
+  return [b];
+}
+
+function special(role, page) {
+  const prof = role === 'prof';
+  if (page === 'Accueil') return accueil(role);
+  if (page === 'Emploi du temps') return edt(prof);
+  if (page === 'Devoirs') return devoirs(prof);
+  if (page === 'Élèves') return eleves();
+  if (page === 'Appel') return appel();
+  if (page === 'Messagerie') return [bloc('Vie scolaire', ['Pense à justifier ton absence.']), bloc('Mme Luau', ['Très bon travail sur le dernier TP !'])];
 }
 
 function afficher(role, page) {
@@ -208,21 +288,6 @@ function afficher(role, page) {
   const zone = $('contenu');
   zone.replaceChildren(...(special(role, page) || PAGES[role][page].map(([t, l]) => bloc(t, l))));
   if (page === 'Notes') zone.prepend(graphique());
-  if (page === 'Devoirs' || page === 'Cahier de textes') {
-    const ajouts = lireDevoirs();
-    if (ajouts.length) zone.append(bloc('Ajoutés par un professeur', ajouts));
-  }
-  if (page === 'Cahier de textes') {
-    const b = bloc('Donner un devoir', []);
-    const f = document.createElement('form');
-    f.innerHTML = '<input required maxlength="200" aria-label="Devoir" placeholder="Matière, travail, date"><button class="btn">Ajouter le devoir</button>';
-    f.onsubmit = e => {
-      e.preventDefault();
-      localStorage.setItem('devoirs', JSON.stringify([...lireDevoirs(), f.querySelector('input').value]));
-      afficher(role, page);
-    };
-    b.append(f); zone.append(b);
-  }
 }
 
 function connecter(role) {
