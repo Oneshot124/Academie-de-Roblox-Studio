@@ -104,8 +104,8 @@ input[type=color]{width:60px;height:36px;padding:2px}
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
 const CLASSE = '4M';           // classe affichée pour les élèves
 const COMPTES_PROFS = {          // 'mot de passe': 'nom du compte'
-  '@Tio': 'Tio',
-  '@Ref': 'Ref'
+  '@tio': 'Tio',
+  '@ref': 'Ref'
 };
 let compte = '';
 // =====================
@@ -150,7 +150,7 @@ let moi = { nom: '', avatar: '' };
 const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 let COURS = [
   [0, '09:00', 'Scripting Luau', 'Mme Luau', '#1668b8'], [0, '14:00', 'Building', 'M. Builderman', '#e67e22'],
-  [1, '10:00', 'Game design', 'Mme UX', '#8e44ad'], [2, '09:30', 'Animation', 'M. Rig', '#16a085'],
+  [1, '10:00', 'Game design', 'Mme UX', '#8e44ad'], [2, '10:00', 'Animation', 'M. Rig', '#16a085'],
   [3, '09:00', 'Optimisation', 'M. Builderman', '#c0392b'], [4, '14:00', 'Game Jam', 'Tous les profs', '#2c3e90']
 ];
 const carteCours = ([, h, m, p, c]) => `<div class="cours" style="--c:${c}"><b>${m}</b><span>${h} · ${p}</span></div>`;
@@ -206,6 +206,9 @@ const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 COURS = lire('edt', COURS);
 const jourFr = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+// Heures pile uniquement, de 8 h à 18 h
+const HEURES = Array.from({ length: 11 }, (_, i) => `<option value="${String(i + 8).padStart(2, '0')}:00">${i + 8} h</option>`).join('');
+
 function edt(prof) {
   const b = large('Emploi du temps de la ' + CLASSE, '<div class="semaine">' + JOURS.map((j, i) => `<div><h4 class="jour">${j}</h4>${
     COURS.map((c, n) => ({ c, n })).filter(x => x.c[0] === i).sort((a, z) => a.c[1].localeCompare(z.c[1])).map(({ c: [, h, m, p, col, salle], n }) =>
@@ -213,7 +216,7 @@ function edt(prof) {
   if (!prof) return [b];
   b.querySelectorAll('.suppr').forEach(x => x.onclick = () => { COURS.splice(x.dataset.n, 1); ecrire('edt', COURS); afficher('prof', 'Emploi du temps'); });
   return [b, formulaire('Ajouter un cours', `<select name="jour">${JOURS.map((j, i) => `<option value="${i}">${j}</option>`).join('')}</select>
-    <input name="h" type="time" required><input name="m" required placeholder="Matière"><input name="p" required placeholder="Professeur"><input name="salle" placeholder="Salle"><label>Couleur <input name="col" type="color" value="#1668b8"></label>`, d => {
+    <select name="h" aria-label="Heure">${HEURES}</select><input name="m" required placeholder="Matière"><input name="p" required placeholder="Professeur"><input name="salle" placeholder="Salle"><label>Couleur <input name="col" type="color" value="#1668b8"></label>`, d => {
     COURS.push([Number(d.jour), d.h, d.m, d.p, d.col, d.salle]); ecrire('edt', COURS); afficher('prof', 'Emploi du temps');
   })];
 }
@@ -229,7 +232,7 @@ function devoirs(prof) {
   const liste = lire('devoirs2', []).sort((a, z) => a.date.localeCompare(z.date));
   const faits = lire('faits', []);
   const cartes = liste.filter(d => !prof || d.auteur === compte).map(d => {
-    const b = bloc(d.matiere + ' · pour ' + jourFr(d.date) + (d.auteur ? ' · ' + d.auteur : ''), [d.titre, d.texte].filter(Boolean));
+    const b = bloc(d.matiere + ' · pour ' + jourFr(d.date) + (d.heure ? ' à ' + Number(d.heure.slice(0, 2)) + ' h' : '') + (d.auteur ? ' · ' + d.auteur : ''), [d.titre, d.texte].filter(Boolean));
     const x = document.createElement(prof ? 'button' : 'label');
     if (prof) {
       x.className = 'btn'; x.textContent = 'Supprimer';
@@ -243,7 +246,7 @@ function devoirs(prof) {
     return b;
   });
   if (!cartes.length) cartes.push(bloc('Devoirs', ['Aucun devoir pour le moment.']));
-  if (prof) cartes.unshift(formulaire('Donner un devoir', '<input name="matiere" required placeholder="Matière"><input name="titre" required placeholder="Titre"><textarea name="texte" rows="3" placeholder="Consignes"></textarea><label>Pour le <input name="date" type="date" required></label>', d => {
+  if (prof) cartes.unshift(formulaire('Donner un devoir', '<input name="matiere" required placeholder="Matière"><input name="titre" required placeholder="Titre"><textarea name="texte" rows="3" placeholder="Consignes"></textarea><label>Pour le <input name="date" type="date" required></label><label>À <select name="heure">' + HEURES + '</select></label>', d => {
     ecrire('devoirs2', [...liste, { ...d, id: crypto.randomUUID(), auteur: compte }]); afficher('prof', 'Devoirs');
   }));
   return cartes;
@@ -319,7 +322,7 @@ function demanderMotDePasse(session) {
   const f = zone.querySelector('form');
   f.onsubmit = async e => {
     e.preventDefault();
-    const mot = f.querySelector('input').value;
+    const mot = f.querySelector('input').value.trim().toLowerCase();
     if (Object.hasOwn(COMPTES_PROFS, mot)) {
       zone.hidden = true;
       await ouvrir({ ...session, mdp: mot });
