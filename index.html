@@ -98,7 +98,7 @@ input[type=color]{width:60px;height:36px;padding:2px}
   </section>
   <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
-<p style="text-align:center;font-size:.75rem;opacity:.5">Version 2</p>
+<p style="text-align:center;font-size:.75rem;opacity:.5">Version 3</p>
 </main>
 <script>
 // ===== À REMPLIR =====
@@ -107,6 +107,12 @@ const CLASSE = '4M';           // classe affichée pour les élèves
 const COMPTES_PROFS = {          // 'mot de passe': 'nom du compte'
   '@tio': 'Tio',
   '@ref': 'Ref'
+};
+// Salons vocaux : clic droit sur le salon dans Discord > Copier le lien, puis colle-le entre les ''
+const SALONS = {
+  'Salon Scripting': '',
+  'Salon Building': '',
+  'Salon Animation': ''
 };
 let compte = '';
 // =====================
@@ -213,11 +219,11 @@ const HEURES = Array.from({ length: 11 }, (_, i) => `<option value="${String(i +
 function edt(prof) {
   const b = large('Emploi du temps de la ' + CLASSE, '<div class="semaine">' + JOURS.map((j, i) => `<div><h4 class="jour">${j}</h4>${
     COURS.map((c, n) => ({ c, n })).filter(x => x.c[0] === i).sort((a, z) => a.c[1].localeCompare(z.c[1])).map(({ c: [, h, m, p, col, salle], n }) =>
-      `<div class="cours" style="--c:${esc(col)}"><b>${esc(m)}</b><span>${esc(h)} · ${esc(p)}</span><span>${esc(salle || '')}</span>${prof ? `<button class="suppr" data-n="${n}">Supprimer</button>` : ''}</div>`).join('') || '<p>Pas de cours</p>'}</div>`).join('') + '</div>');
+      `<div class="cours" style="--c:${esc(col)}"><b>${esc(m)}</b><span>${esc(h)} · ${esc(p)}</span><span>${SALONS[salle] ? `<a href="${esc(SALONS[salle])}" target="_blank" rel="noopener">🔊 Rejoindre ${esc(salle)}</a>` : esc(salle ? '🔊 ' + salle : '')}</span>${prof ? `<button class="suppr" data-n="${n}">Supprimer</button>` : ''}</div>`).join('') || '<p>Pas de cours</p>'}</div>`).join('') + '</div>');
   if (!prof) return [b];
   b.querySelectorAll('.suppr').forEach(x => x.onclick = () => { COURS.splice(x.dataset.n, 1); ecrire('edt', COURS); afficher('prof', 'Emploi du temps'); });
   return [b, formulaire('Ajouter un cours', `<select name="jour">${JOURS.map((j, i) => `<option value="${i}">${j}</option>`).join('')}</select>
-    <select name="h" aria-label="Heure">${HEURES}</select><input name="m" required placeholder="Matière"><input name="p" required placeholder="Professeur"><input name="salle" placeholder="Salle"><label>Couleur <input name="col" type="color" value="#1668b8"></label>`, d => {
+    <select name="h" aria-label="Heure">${HEURES}</select><input name="m" required placeholder="Matière"><input name="p" required placeholder="Professeur"><select name="salle" aria-label="Salon vocal">${Object.keys(SALONS).map(n => `<option>${esc(n)}</option>`).join('')}</select><label>Couleur <input name="col" type="color" value="#1668b8"></label>`, d => {
     COURS.push([Number(d.jour), d.h, d.m, d.p, d.col, d.salle]); ecrire('edt', COURS); afficher('prof', 'Emploi du temps');
   })];
 }
