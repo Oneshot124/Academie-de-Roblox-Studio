@@ -78,6 +78,10 @@ input[type=checkbox]{width:18px}
 input[type=color]{width:60px;height:36px;padding:2px}
 .jour{background:#14508c;color:#fff;text-align:center;border-radius:99px;padding:7px;margin:0 0 10px}
 .suppr{margin:6px 0 0 auto;border:0;border-radius:99px;padding:5px 12px;background:#fde3e3;color:#a31621;cursor:pointer}
+.appel{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #e3edf8}
+.appel strong{min-width:140px}
+.appel input{margin:0}
+.appel input[name=obs]{flex:1;min-width:180px;width:auto}
 </style>
 </head>
 <body>
@@ -99,7 +103,7 @@ input[type=color]{width:60px;height:36px;padding:2px}
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
 const CLASSE = '4M';           // classe affichée pour les élèves
-const MOT_DE_PASSE_PROF = 'test'; // mot de passe commun à tous les profs
+const MOT_DE_PASSE_PROF = 'Brique-Studio-4M-72'; // mot de passe commun à tous les profs
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -257,19 +261,22 @@ function appel(choix = 0) {
   const maintenant = new Date(), jour = maintenant.toLocaleDateString('sv');
   const cours = COURS.filter(c => c[0] === maintenant.getDay() - 1).map(c => c[1] + ' ' + c[2]);
   if (!cours.length) cours.push('Appel du jour');
-  const cle = jour + ' ' + cours[choix], tous = lire('appels', {}), fait = tous[cle];
-  const noms = fait ? fait.noms : liste;
+  const cle = jour + ' ' + cours[choix], saisie = lire('appels', {})[cle] || {};
   const b = large('Appel du ' + jourFr(jour), `<select>${cours.map((c, i) => `<option value="${i}" ${i === choix ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-    <p>${fait ? `Appel terminé : ${fait.absents.length} absent(s). Il ne peut plus être modifié.` : 'Coche les élèves ABSENTS.'}</p>
-    ${noms.map(n => `<label class="coche"><input type="checkbox" value="${esc(n)}" ${fait ? 'disabled' + (fait.absents.includes(n) ? ' checked' : '') : ''}> ${esc(n)}</label>`).join('')}
-    ${fait ? '' : '<p><label class="coche"><input type="checkbox" id="fini"> Appel fini</label></p>'}`);
+    <p>L’appel s’enregistre automatiquement.</p>
+    ${liste.map(n => { const e = saisie[n] || {}; return `<div class="appel" data-nom="${esc(n)}"><strong>${esc(n)}</strong>
+      <label><input type="checkbox" name="absent" ${e.absent ? 'checked' : ''}> Absent</label>
+      <label><input type="checkbox" name="retard" ${e.retard ? 'checked' : ''}> Retard</label>
+      <input name="obs" maxlength="200" placeholder="Observation" aria-label="Observation" value="${esc(e.obs || '')}"></div>`; }).join('')}`);
   b.querySelector('select').onchange = e => $('contenu').replaceChildren(...appel(Number(e.target.value)));
-  const fini = b.querySelector('#fini');
-  if (fini) fini.onchange = () => {
-    const absents = [...b.querySelectorAll('input[value]:checked')].map(c => c.value);
-    ecrire('appels', { ...lire('appels', {}), [cle]: { noms: liste, absents } });
-    $('contenu').replaceChildren(...appel(choix));
-  };
+  b.querySelectorAll('.appel').forEach(l => l.oninput = e => {
+    const [abs, ret, obs] = l.querySelectorAll('input');
+    if (e.target === abs && abs.checked) ret.checked = false;
+    if (e.target === ret && ret.checked) abs.checked = false;
+    const tous = lire('appels', {});
+    tous[cle] = { ...tous[cle], [l.dataset.nom]: { absent: abs.checked, retard: ret.checked, obs: obs.value } };
+    ecrire('appels', tous);
+  });
   return [b];
 }
 
