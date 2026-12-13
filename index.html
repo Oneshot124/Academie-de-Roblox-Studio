@@ -98,7 +98,7 @@ input[type=color]{width:60px;height:36px;padding:2px}
   </section>
   <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
-<p style="text-align:center;font-size:.75rem;opacity:.5">Version 4</p>
+<p style="text-align:center;font-size:.75rem;opacity:.5">Version 5</p>
 </main>
 <script>
 // ===== À REMPLIR =====
@@ -340,12 +340,14 @@ function demanderMotDePasse(session) {
     e.preventDefault();
     const mot = f.querySelector('input').value.trim().toLowerCase();
     motDePasse = mot;
-    if (await charger().then(() => true, () => false)) {
+    const erreur = await charger().then(() => '', e => e.message);
+    if (!erreur) {
       zone.hidden = true;
       await ouvrir({ ...session, mdp: mot });
     } else {
       $('res').hidden = false;
-      $('res').textContent = 'Mot de passe incorrect.';
+      const causes = { mdp: 'Mot de passe incorrect.', session: 'Discord refusé : vérifie le secret DISCORD_CLIENT_ID, ou reconnecte-toi.', membre: 'Le bot ne te trouve pas sur le serveur : vérifie GUILD_ID, DISCORD_BOT_TOKEN et que le bot est invité.', serveur: 'Erreur dans la fonction : vérifie que base.sql a été exécuté.' };
+      $('res').textContent = causes[erreur] || 'Fonction injoignable (' + erreur + ') : vérifie son nom (api), son déploiement et Verify JWT désactivé.';
     }
   };
 }
