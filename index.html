@@ -98,22 +98,15 @@ input[type=color]{width:60px;height:36px;padding:2px}
   </section>
   <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
-<p style="text-align:center;font-size:.75rem;opacity:.5">Version 3</p>
+<p style="text-align:center;font-size:.75rem;opacity:.5">Version 4</p>
 </main>
 <script>
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
 const CLASSE = '4M';           // classe affichée pour les élèves
-const COMPTES_PROFS = {          // 'mot de passe': 'nom du compte'
-  '@tio': 'Tio',
-  '@ref': 'Ref'
-};
-// Salons vocaux : clic droit sur le salon dans Discord > Copier le lien, puis colle-le entre les ''
-const SALONS = {
-  'Salon Scripting': '',
-  'Salon Building': '',
-  'Salon Animation': ''
-};
+const API_URL = 'https://eovliefzwpsjafgyazos.supabase.co/functions/v1/api';            // adresse de ta fonction Supabase
+let SALONS = {'https://discord.com/channels/1420820256686997744/1573799009137598554', 'https://discord.com/channels/1420820256686997744/1573800013027344384', 'https://discord.com/channels/1420820256686997744/1573800058481152161', 'http://discord.com/channels/1420820256686997744/1573800114554671114', 'https://discord.com/channels/1420820256686997744/1573800164701896864'};               // salons vocaux, lus par le bot
+let base = {}, jeton = '', motDePasse = '';
 let compte = '';
 // =====================
 
@@ -207,10 +200,25 @@ setInterval(() => {
 }, 10000);
 
 // ===== Données enregistrées dans ce navigateur =====
-const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const ecrire = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const PARTAGE = ['edt', 'devoirs2', 'eleves', 'appels'];
+const lire = (k, d) => { if (PARTAGE.includes(k)) return structuredClone(base[k] ?? d); try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+async function api(corps) {
+  const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: jeton, mdp: motDePasse, ...corps }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erreur);
+  return j;
+}
+async function charger() {
+  const j = await api({});
+  base = j.data; SALONS = j.salons; compte = j.compte; COURS = base.edt ?? [];
+}
+let envoi = Promise.resolve();
+function ecrire(k, v) {
+  if (!PARTAGE.includes(k)) return localStorage.setItem(k, JSON.stringify(v));
+  base[k] = v;
+  envoi = envoi.then(() => api({ cle: k, val: v })).then(() => { $('msg').textContent = ''; }, () => { $('msg').textContent = 'Non enregistré : vérifie ta connexion puis recharge la page.'; });
+}
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-COURS = lire('edt', COURS);
 const jourFr = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 // Heures pile uniquement, de 8 h à 18 h
@@ -312,6 +320,7 @@ function afficher(role, page) {
 }
 
 function connecter(role) {
+  if (!API_URL) return $('msg').textContent = 'Il manque API_URL dans le fichier.';
   if (!CLIENT_ID) return $('msg').textContent = 'Il manque le Client ID Discord dans le fichier (CLIENT_ID).';
   if (!['http:', 'https:'].includes(location.protocol)) return $('msg').textContent = 'Ouvre le site par son adresse en ligne (https://…), pas depuis un aperçu ni un fichier.';
   const state = crypto.randomUUID();
@@ -330,7 +339,8 @@ function demanderMotDePasse(session) {
   f.onsubmit = async e => {
     e.preventDefault();
     const mot = f.querySelector('input').value.trim().toLowerCase();
-    if (Object.hasOwn(COMPTES_PROFS, mot)) {
+    motDePasse = mot;
+    if (await charger().then(() => true, () => false)) {
       zone.hidden = true;
       await ouvrir({ ...session, mdp: mot });
     } else {
@@ -344,9 +354,14 @@ async function ouvrir({ token, role, mdp }) {
   const r = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: 'Bearer ' + token } });
   if (!r.ok) { if (r.status === 401) localStorage.removeItem('session'); throw new Error('session refusée'); }
   const u = await r.json();
-  if (role === 'prof' && !Object.hasOwn(COMPTES_PROFS, mdp)) return demanderMotDePasse({ token, role });
+  jeton = token; motDePasse = role === 'prof' ? mdp || '' : '';
+  if (role === 'prof' && !motDePasse) return demanderMotDePasse({ token, role });
+  try { await charger(); } catch (e) {
+    if (e.message === 'mdp') return demanderMotDePasse({ token, role });
+    $('msg').textContent = e.message === 'membre' ? 'Rejoins d’abord le serveur Discord de l’Académie.' : 'Le serveur ne répond pas. Réessaie.';
+    return;
+  }
   localStorage.setItem('session', JSON.stringify({ token, role, mdp }));
-  compte = role === 'prof' ? COMPTES_PROFS[mdp] : '';
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
   moi = { nom: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png' };
@@ -355,7 +370,7 @@ async function ouvrir({ token, role, mdp }) {
   $('photo').src = moi.avatar;
   $('menu').replaceChildren(...Object.keys(PAGES[role]).map(nom => {
     const b = document.createElement('button');
-    b.textContent = nom; b.onclick = () => afficher(role, nom);
+    b.textContent = nom; b.onclick = async () => { await envoi; await charger().catch(() => {}); afficher(role, nom); };
     return b;
   }));
   afficher(role, 'Accueil');
