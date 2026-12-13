@@ -103,7 +103,11 @@ input[type=color]{width:60px;height:36px;padding:2px}
 // ===== À REMPLIR =====
 const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
 const CLASSE = '4M';           // classe affichée pour les élèves
-const MOT_DE_PASSE_PROF = '@Tio'; // mot de passe commun à tous les profs
+const COMPTES_PROFS = {          // 'mot de passe': 'nom du compte'
+  '@Tio': 'Tio',
+  '@Ref': 'Ref'
+};
+let compte = '';
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -180,7 +184,7 @@ function accueil(role) {
   ban.querySelector('p').textContent = (role === 'prof' ? 'Professeur · ' : 'Élève de ' + CLASSE + ' · ') + new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   ban.querySelector('.heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const tuiles = document.createElement('div'); tuiles.className = 'tuiles large';
-  const nbDevoirs = lire('devoirs2', []).length;
+  const nbDevoirs = lire('devoirs2', []).filter(d => role !== 'prof' || d.auteur === compte).length;
   const infos = role === 'prof'
     ? [[COURS.length, 'cours par semaine'], [nbDevoirs, 'devoirs donnés'], [lire('eleves', []).length, 'élèves'], [2, 'messages']]
     : [['16,8', 'moyenne générale'], [nbDevoirs, 'devoirs'], [COURS.length, 'cours par semaine'], [2, 'messages']];
@@ -224,8 +228,8 @@ function formulaire(titre, champs, action) {
 function devoirs(prof) {
   const liste = lire('devoirs2', []).sort((a, z) => a.date.localeCompare(z.date));
   const faits = lire('faits', []);
-  const cartes = liste.map(d => {
-    const b = bloc(d.matiere + ' · pour ' + jourFr(d.date), [d.titre, d.texte].filter(Boolean));
+  const cartes = liste.filter(d => !prof || d.auteur === compte).map(d => {
+    const b = bloc(d.matiere + ' · pour ' + jourFr(d.date) + (d.auteur ? ' · ' + d.auteur : ''), [d.titre, d.texte].filter(Boolean));
     const x = document.createElement(prof ? 'button' : 'label');
     if (prof) {
       x.className = 'btn'; x.textContent = 'Supprimer';
@@ -238,9 +242,9 @@ function devoirs(prof) {
     b.lastChild.append(x);
     return b;
   });
-  if (!liste.length) cartes.push(bloc('Devoirs', ['Aucun devoir pour le moment.']));
+  if (!cartes.length) cartes.push(bloc('Devoirs', ['Aucun devoir pour le moment.']));
   if (prof) cartes.unshift(formulaire('Donner un devoir', '<input name="matiere" required placeholder="Matière"><input name="titre" required placeholder="Titre"><textarea name="texte" rows="3" placeholder="Consignes"></textarea><label>Pour le <input name="date" type="date" required></label>', d => {
-    ecrire('devoirs2', [...liste, { ...d, id: crypto.randomUUID() }]); afficher('prof', 'Devoirs');
+    ecrire('devoirs2', [...liste, { ...d, id: crypto.randomUUID(), auteur: compte }]); afficher('prof', 'Devoirs');
   }));
   return cartes;
 }
@@ -261,7 +265,7 @@ function appel(choix = 0) {
   const maintenant = new Date(), jour = maintenant.toLocaleDateString('sv');
   const cours = COURS.filter(c => c[0] === maintenant.getDay() - 1).map(c => c[1] + ' ' + c[2]);
   if (!cours.length) cours.push('Appel du jour');
-  const cle = jour + ' ' + cours[choix], saisie = lire('appels', {})[cle] || {};
+  const cle = compte + ' ' + jour + ' ' + cours[choix], saisie = lire('appels', {})[cle] || {};
   const b = large('Appel du ' + jourFr(jour), `<select>${cours.map((c, i) => `<option value="${i}" ${i === choix ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     <p>L’appel s’enregistre automatiquement.</p>
     ${liste.map(n => { const e = saisie[n] || {}; return `<div class="appel" data-nom="${esc(n)}"><strong>${esc(n)}</strong>
@@ -315,9 +319,10 @@ function demanderMotDePasse(session) {
   const f = zone.querySelector('form');
   f.onsubmit = async e => {
     e.preventDefault();
-    if (f.querySelector('input').value === MOT_DE_PASSE_PROF) {
+    const mot = f.querySelector('input').value;
+    if (Object.hasOwn(COMPTES_PROFS, mot)) {
       zone.hidden = true;
-      await ouvrir({ ...session, valide: true });
+      await ouvrir({ ...session, mdp: mot });
     } else {
       $('res').hidden = false;
       $('res').textContent = 'Mot de passe incorrect.';
@@ -325,16 +330,18 @@ function demanderMotDePasse(session) {
   };
 }
 
-async function ouvrir({ token, role, valide }) {
+async function ouvrir({ token, role, mdp }) {
   const r = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: 'Bearer ' + token } });
   if (!r.ok) throw new Error('session refusée');
   const u = await r.json();
-  if (role === 'prof' && !valide) return demanderMotDePasse({ token, role });
-  sessionStorage.setItem('session', JSON.stringify({ token, role, valide }));
+  if (role === 'prof' && !Object.hasOwn(COMPTES_PROFS, mdp)) return demanderMotDePasse({ token, role });
+  sessionStorage.setItem('session', JSON.stringify({ token, role, mdp }));
+  compte = role === 'prof' ? COMPTES_PROFS[mdp] : '';
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
   moi = { nom: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png' };
-  $('nom').textContent = (u.global_name || u.username) + (role === 'prof' ? '\nProfesseur' : '\nClasse ' + CLASSE);
+  if (compte) moi.nom = compte;
+  $('nom').textContent = moi.nom + (role === 'prof' ? '\nProfesseur' : '\nClasse ' + CLASSE);
   $('photo').src = moi.avatar;
   $('menu').replaceChildren(...Object.keys(PAGES[role]).map(nom => {
     const b = document.createElement('button');
