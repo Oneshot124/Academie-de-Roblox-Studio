@@ -98,6 +98,7 @@ input[type=color]{width:60px;height:36px;padding:2px}
   </section>
   <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
+<p style="text-align:center;font-size:.75rem;opacity:.5">Version 2</p>
 </main>
 <script>
 // ===== À REMPLIR =====
@@ -335,10 +336,10 @@ function demanderMotDePasse(session) {
 
 async function ouvrir({ token, role, mdp }) {
   const r = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: 'Bearer ' + token } });
-  if (!r.ok) throw new Error('session refusée');
+  if (!r.ok) { if (r.status === 401) localStorage.removeItem('session'); throw new Error('session refusée'); }
   const u = await r.json();
   if (role === 'prof' && !Object.hasOwn(COMPTES_PROFS, mdp)) return demanderMotDePasse({ token, role });
-  sessionStorage.setItem('session', JSON.stringify({ token, role, mdp }));
+  localStorage.setItem('session', JSON.stringify({ token, role, mdp }));
   compte = role === 'prof' ? COMPTES_PROFS[mdp] : '';
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
@@ -355,7 +356,7 @@ async function ouvrir({ token, role, mdp }) {
 }
 
 document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => connecter(b.dataset.role));
-$('sortir').onclick = () => { sessionStorage.clear(); location.href = redirect; };
+$('sortir').onclick = () => { localStorage.removeItem('session'); sessionStorage.clear(); location.href = redirect; };
 
 (async () => {
   try {
@@ -368,7 +369,7 @@ $('sortir').onclick = () => { sessionStorage.clear(); location.href = redirect; 
       if (!attente || attente.state !== retour.get('state')) throw new Error('state invalide');
       await ouvrir({ token: retour.get('access_token'), role: attente.role });
     } else {
-      const session = JSON.parse(sessionStorage.getItem('session'));
+      const session = JSON.parse(localStorage.getItem('session'));
       if (session) await ouvrir(session);
     }
   } catch {
