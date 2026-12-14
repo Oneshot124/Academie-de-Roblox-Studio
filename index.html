@@ -39,7 +39,7 @@ nav button[aria-current=true]:hover{background:#fff}
 .btn:hover{background:#0b3a6e}
 .choix{margin-top:8vh;max-width:640px}
 .large{grid-column:1/-1}
-.ligne{display:grid;grid-template-columns:minmax(90px,140px) 1fr 48px;gap:10px;align-items:center;margin-bottom:12px}
+.ligne{display:grid;grid-template-columns:minmax(110px,180px) 1fr 64px;gap:10px;align-items:center;margin-bottom:12px}
 .bloc .ligne div{padding:0}
 .bloc .piste{background:#e3edf8;border-radius:99px;height:16px;overflow:hidden}
 .bloc .barre{height:100%;border-radius:99px;background:linear-gradient(90deg,#1668b8,#4fb3f6)}
@@ -82,6 +82,8 @@ input[type=color]{width:60px;height:36px;padding:2px}
 .appel strong{min-width:140px}
 .appel input{margin:0}
 .appel input[name=obs]{flex:1;min-width:180px;width:auto}
+.note-ligne{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e3edf8}
+.badge{font-size:.8rem;background:#eef5fd;color:#14508c;padding:3px 9px;border-radius:99px}
 </style>
 </head>
 <body>
@@ -98,16 +100,17 @@ input[type=color]{width:60px;height:36px;padding:2px}
   </section>
   <section id="mdp" class="bloc choix" hidden></section>
   <section id="contenu" class="grille" hidden></section>
-<p style="text-align:center;font-size:.75rem;opacity:.5">Version 5</p>
+  <p style="text-align:center;font-size:.75rem;opacity:.5">Version 6</p>
 </main>
 <script>
 // ===== À REMPLIR =====
-const CLIENT_ID = '1581322263846850583'; // Client ID de ton application Discord
-const CLASSE = '4M';           // classe affichée pour les élèves
-const API_URL = 'https://eovliefzwpsjafgyazos.supabase.co/functions/v1/api';            // adresse de ta fonction Supabase
-let SALONS = {};               // salons vocaux, lus par le bot
+const CLIENT_ID = '1581322263846850583';
+const CLASSE = '4M';
+const API_URL = 'https://eovliefzwpsjafgyazos.supabase.co/functions/v1/api';
+let SALONS = {};
 let base = {}, jeton = '', motDePasse = '';
 let compte = '';
+let choixAppel = 0;
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -115,13 +118,21 @@ const redirect = location.origin + location.pathname;
 
 const PAGES = {
   eleve: {
-    'Accueil': [['Prochain cours', ['Lundi 9 h : Scripting Luau']], ['À rendre', ['Sauvegarde avec DataStore, pour lundi']]],
-    'Emploi du temps': [['Lundi', ['9 h : Scripting Luau', '14 h : Building']], ['Mardi', ['10 h : Game design']]],
-    'Devoirs': [['Scripting Luau', ['Sauvegarde avec DataStore, pour lundi']], ['Building', ['Lobby low-poly, pour mercredi']]],
-    'Notes': [['Appréciation', ['Très bon trimestre, continue !']]],
+    'Accueil': [],
+    'Emploi du temps': [],
+    'Devoirs': [],
+    'Notes': [],
     'Messagerie': []
   },
-  prof: { 'Accueil': [], 'Emploi du temps': [], 'Devoirs': [], 'Élèves': [], 'Appel': [], 'Messagerie': [] }
+  prof: {
+    'Accueil': [],
+    'Emploi du temps': [],
+    'Devoirs': [],
+    'Notes': [],
+    'Élèves': [],
+    'Appel': [],
+    'Messagerie': []
+  }
 };
 
 function bloc(titre, lignes) {
@@ -133,46 +144,103 @@ function bloc(titre, lignes) {
   return b;
 }
 
-// Exemples de notes sur 20
-const NOTES = [['Scripting Luau', 18.5], ['Building', 16.5], ['Animation', 15], ['Game design', 17]];
+// ===== Interface & données =====
+let moi = { id: '', nom: '', globalName: '', avatar: '' };
+const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
+let COURS = [];
 
-function graphique() {
-  const b = bloc('Mes notes sur 20', []);
-  b.classList.add('large');
-  b.lastChild.innerHTML = NOTES.map(([nom, n]) =>
-    `<div class="ligne"><span>${nom}</span><div class="piste"><div class="barre" style="width:${n * 5}%"></div></div><strong>${String(n).replace('.', ',')}</strong></div>`
-  ).join('');
-  return b;
+const PARTAGE = ['edt', 'devoirs2', 'eleves', 'appels', 'notes2'];
+const lire = (k, d) => {
+  if (PARTAGE.includes(k)) return structuredClone(base[k] ?? d);
+  try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; }
+};
+
+async function api(corps) {
+  const r = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: jeton, mdp: motDePasse, ...corps })
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erreur);
+  return j;
 }
 
-// ===== Interface (données d'exemple) =====
-let moi = { nom: '', avatar: '' };
-const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
-let COURS = [
-  [0, '09:00', 'Scripting Luau', 'Mme Luau', '#1668b8'], [0, '14:00', 'Building', 'M. Builderman', '#e67e22'],
-  [1, '10:00', 'Game design', 'Mme UX', '#8e44ad'], [2, '10:00', 'Animation', 'M. Rig', '#16a085'],
-  [3, '09:00', 'Optimisation', 'M. Builderman', '#c0392b'], [4, '14:00', 'Game Jam', 'Tous les profs', '#2c3e90']
-];
-const carteCours = ([, h, m, p, c]) => `<div class="cours" style="--c:${c}"><b>${m}</b><span>${h} · ${p}</span></div>`;
+async function charger() {
+  const j = await api({});
+  base = j.data || {};
+  SALONS = j.salons || {};
+  compte = j.compte || '';
+  COURS = Array.isArray(base.edt) ? base.edt : [];
+}
+
+let envoi = Promise.resolve();
+function ecrire(k, v) {
+  if (!PARTAGE.includes(k)) return localStorage.setItem(k, JSON.stringify(v));
+  base[k] = v;
+  envoi = envoi.then(() => api({ cle: k, val: v })).then(
+    () => { $('msg').textContent = ''; },
+    () => { $('msg').textContent = 'Non enregistré : vérifie ta connexion puis recharge la page.'; }
+  );
+}
+
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const norm = s => String(s ?? '').trim().toLowerCase();
+const jourFr = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+// Normalise un élève (supporte ancien format string ou nouvel objet { id, pseudo, discordId })
+function normaliserEleve(raw) {
+  if (typeof raw === 'string') {
+    const pseudo = raw.trim();
+    return { id: pseudo, pseudo, discordId: '' };
+  }
+  const pseudo = String(raw?.pseudo || raw?.nom || '').trim();
+  const discordId = String(raw?.discordId || '').trim();
+  const id = String(raw?.id || discordId || pseudo).trim();
+  return { id, pseudo, discordId };
+}
+
+function getEleves() {
+  return (lire('eleves', []) || []).map(normaliserEleve).filter(e => e.pseudo);
+}
+
+function estMonEleve(eleve) {
+  if (!eleve) return false;
+  if (eleve.discordId && moi.id && eleve.discordId === moi.id) return true;
+  const candidats = [moi.nom, moi.globalName, compte].map(norm).filter(Boolean);
+  return candidats.includes(norm(eleve.pseudo));
+}
+
+function mesNotes() {
+  const toutes = lire('notes2', []);
+  const eleves = getEleves();
+  const correspondants = eleves.filter(estMonEleve).map(e => e.id);
+  const idsCandidats = new Set([
+    ...correspondants,
+    moi.id,
+    norm(moi.nom),
+    norm(moi.globalName),
+    norm(compte)
+  ].filter(Boolean));
+  return toutes.filter(n => idsCandidats.has(n.eleveId) || idsCandidats.has(norm(n.eleveId)));
+}
+
+function calculerMoyenne(listeNotes) {
+  if (!listeNotes.length) return null;
+  const valides = listeNotes.map(n => Number(n.note)).filter(v => !Number.isNaN(v) && v >= 0 && v <= 20);
+  if (!valides.length) return null;
+  const moy = valides.reduce((a, b) => a + b, 0) / valides.length;
+  return moy.toFixed(1).replace('.', ',');
+}
 
 function large(titre, html) {
   const b = bloc(titre, []); b.classList.add('large'); b.lastChild.innerHTML = html; return b;
 }
 
-function cases(titre, cle, lignes) {
-  const b = large(titre, '');
-  let faits = [];
-  try { faits = JSON.parse(localStorage.getItem(cle)) || []; } catch {}
-  lignes.forEach(t => {
-    const l = document.createElement('label'); l.className = 'coche';
-    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = faits.includes(t);
-    const x = document.createElement('span'); x.textContent = t;
-    c.onchange = () => {
-      faits = c.checked ? [...faits, t] : faits.filter(f => f !== t);
-      localStorage.setItem(cle, JSON.stringify(faits));
-    };
-    l.append(c, x); b.lastChild.append(l);
-  });
+function formulaire(titre, champs, action) {
+  const b = large(titre, `<form>${champs}<button class="btn">Ajouter</button></form>`);
+  const f = b.querySelector('form');
+  f.onsubmit = e => { e.preventDefault(); action(Object.fromEntries(new FormData(f))); };
   return b;
 }
 
@@ -183,15 +251,37 @@ function accueil(role) {
   ban.querySelector('h2').textContent = 'Bonjour ' + moi.nom + ' !';
   ban.querySelector('p').textContent = (role === 'prof' ? 'Professeur · ' : 'Élève de ' + CLASSE + ' · ') + new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   ban.querySelector('.heure').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
   const tuiles = document.createElement('div'); tuiles.className = 'tuiles large';
   const nbDevoirs = lire('devoirs2', []).filter(d => role !== 'prof' || d.auteur === compte).length;
+  const nbEleves = getEleves().length;
+  const notesPerso = mesNotes();
+  const moyPerso = calculerMoyenne(notesPerso);
+
   const infos = role === 'prof'
-    ? [[COURS.length, 'cours par semaine'], [nbDevoirs, 'devoirs donnés'], [lire('eleves', []).length, 'élèves'], [2, 'messages']]
-    : [['16,8', 'moyenne générale'], [nbDevoirs, 'devoirs'], [COURS.length, 'cours par semaine'], [2, 'messages']];
-  tuiles.innerHTML = infos.map(([n, t], i) => `<div class="tuile" style="--c:${['#1668b8', '#e67e22', '#c0392b', '#16a085'][i]}"><b>${n}</b>${t}</div>`).join('');
-  return [ban, tuiles,
-    bloc('Actualités', ['Game Jam vendredi à 14 h', 'Conseil de classe le 18 décembre']),
-    bloc('Cours de la semaine', COURS.slice(0, 3).map(c => JOURS[c[0]] + ' ' + c[1] + ' : ' + c[2]))];
+    ? [[COURS.length, 'cours enregistrés'], [nbDevoirs, 'devoirs donnés'], [nbEleves, 'élèves inscrits'], [0, 'messages']]
+    : [[moyPerso ?? '—', 'moyenne / 20'], [nbDevoirs, 'devoirs'], [COURS.length, 'cours enregistrés'], [0, 'messages']];
+
+  tuiles.innerHTML = infos.map(([n, t], i) =>
+    `<div class="tuile" style="--c:${['#1668b8', '#e67e22', '#c0392b', '#16a085'][i]}"><b>${esc(n)}</b>${esc(t)}</div>`
+  ).join('');
+
+  const resumeCours = COURS.length
+    ? COURS.slice(0, 4).map(c => (JOURS[c[0]] || '') + ' ' + c[1] + ' : ' + c[2])
+    : ['Aucun cours planifié pour le moment.'];
+
+  const resumeDevoirs = role === 'prof'
+    ? [nbDevoirs ? `${nbDevoirs} devoir(s) actif(s)` : 'Aucun devoir donné pour le moment.']
+    : (lire('devoirs2', []).length
+      ? lire('devoirs2', []).slice(0, 3).map(d => `${d.matiere} — ${d.titre} (pour ${jourFr(d.date)})`)
+      : ['Aucun devoir pour le moment.']);
+
+  return [
+    ban,
+    tuiles,
+    bloc('Devoirs à venir', resumeDevoirs),
+    bloc('Cours', resumeCours)
+  ];
 }
 
 setInterval(() => {
@@ -199,29 +289,6 @@ setInterval(() => {
   if (h) h.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }, 10000);
 
-// ===== Données enregistrées dans ce navigateur =====
-const PARTAGE = ['edt', 'devoirs2', 'eleves', 'appels'];
-const lire = (k, d) => { if (PARTAGE.includes(k)) return structuredClone(base[k] ?? d); try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-async function api(corps) {
-  const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: jeton, mdp: motDePasse, ...corps }) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.erreur);
-  return j;
-}
-async function charger() {
-  const j = await api({});
-  base = j.data; SALONS = j.salons; compte = j.compte; COURS = base.edt ?? [];
-}
-let envoi = Promise.resolve();
-function ecrire(k, v) {
-  if (!PARTAGE.includes(k)) return localStorage.setItem(k, JSON.stringify(v));
-  base[k] = v;
-  envoi = envoi.then(() => api({ cle: k, val: v })).then(() => { $('msg').textContent = ''; }, () => { $('msg').textContent = 'Non enregistré : vérifie ta connexion puis recharge la page.'; });
-}
-const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const jourFr = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-
-// Heures pile uniquement, de 8 h à 18 h
 const HEURES = Array.from({ length: 11 }, (_, i) => `<option value="${String(i + 8).padStart(2, '0')}:00">${i + 8} h</option>`).join('');
 
 function edt(prof) {
@@ -236,15 +303,8 @@ function edt(prof) {
   })];
 }
 
-function formulaire(titre, champs, action) {
-  const b = large(titre, `<form>${champs}<button class="btn">Ajouter</button></form>`);
-  const f = b.querySelector('form');
-  f.onsubmit = e => { e.preventDefault(); action(Object.fromEntries(new FormData(f))); };
-  return b;
-}
-
 function devoirs(prof) {
-  const liste = lire('devoirs2', []).sort((a, z) => a.date.localeCompare(z.date));
+  const liste = lire('devoirs2', []).sort((a, z) => a.date.localeCompare(z.date) || (a.heure || '').localeCompare(z.heure || ''));
   const faits = lire('faits', []);
   const cartes = liste.filter(d => !prof || d.auteur === compte).map(d => {
     const b = bloc(d.matiere + ' · pour ' + jourFr(d.date) + (d.heure ? ' à ' + Number(d.heure.slice(0, 2)) + ' h' : '') + (d.auteur ? ' · ' + d.auteur : ''), [d.titre, d.texte].filter(Boolean));
@@ -267,30 +327,165 @@ function devoirs(prof) {
   return cartes;
 }
 
-function eleves() {
-  const liste = lire('eleves', []);
-  const b = large(`Élèves de la ${CLASSE} (${liste.length})`, liste.map((n, i) => `<div class="coche"><span>${esc(n)}</span><button class="suppr" data-n="${i}">Retirer</button></div>`).join('') || '<p>Aucun élève pour le moment.</p>');
-  b.querySelectorAll('.suppr').forEach(x => x.onclick = () => { liste.splice(x.dataset.n, 1); ecrire('eleves', liste); afficher('prof', 'Élèves'); });
-  return [formulaire('Ajouter un élève', '<input name="nom" required placeholder="Prénom et nom">', d => {
-    if (!liste.includes(d.nom.trim()) && d.nom.trim()) ecrire('eleves', [...liste, d.nom.trim()].sort((a, z) => a.localeCompare(z)));
-    afficher('prof', 'Élèves');
-  }), b];
+function notesVue(prof) {
+  const eleves = getEleves();
+  const toutes = lire('notes2', []);
+
+  if (!prof) {
+    const perso = mesNotes();
+    if (!perso.length) {
+      return [bloc('Mes notes', ['Aucune note enregistrée pour votre compte pour le moment.'])];
+    }
+    const moy = calculerMoyenne(perso);
+    const b = bloc('Mes notes sur 20' + (moy ? ` · Moyenne : ${moy}/20` : ''), []);
+    b.classList.add('large');
+    b.lastChild.innerHTML = perso.map(n => {
+      const val = Number(n.note);
+      const pct = Math.max(0, Math.min(100, val * 5));
+      return `<div class="ligne">
+        <span><b>${esc(n.matiere)}</b>${n.titre ? ` <span class="badge">${esc(n.titre)}</span>` : ''}</span>
+        <div class="piste"><div class="barre" style="width:${pct}%"></div></div>
+        <strong>${String(val).replace('.', ',')}/20</strong>
+      </div>`;
+    }).join('');
+    return [b];
+  }
+
+  // Vue professeur : ajouter une note à un vrai élève inscrit + voir/supprimer les notes
+  const out = [];
+  if (!eleves.length) {
+    out.push(bloc('Ajouter une note', ['Ajoute d’abord tes élèves dans l’onglet Élèves pour pouvoir leur attribuer des notes.']));
+  } else {
+    const optionsEleves = eleves.map(e =>
+      `<option value="${esc(e.id)}">${esc(e.pseudo)}${e.discordId ? ` (${esc(e.discordId)})` : ''}</option>`
+    ).join('');
+    out.push(formulaire(
+      'Ajouter une évaluation / note',
+      `<select name="eleveId" aria-label="Élève" required>${optionsEleves}</select>
+       <input name="matiere" required placeholder="Matière / Module (ex. : Scripting Luau)">
+       <input name="titre" placeholder="Titre de l’évaluation (ex. : TP DataStore)">
+       <input name="note" type="number" step="0.5" min="0" max="20" required placeholder="Note sur 20 (ex. : 16.5)">`,
+      d => {
+        const cible = eleves.find(e => e.id === d.eleveId);
+        if (!cible) return;
+        const val = Number(d.note);
+        if (Number.isNaN(val) || val < 0 || val > 20) return;
+        const nouvelle = {
+          id: crypto.randomUUID(),
+          eleveId: cible.id,
+          elevePseudo: cible.pseudo,
+          matiere: d.matiere.trim(),
+          titre: (d.titre || '').trim(),
+          note: val,
+          auteur: compte,
+          date: new Date().toISOString().slice(0, 10)
+        };
+        ecrire('notes2', [...toutes, nouvelle]);
+        afficher('prof', 'Notes');
+      }
+    ));
+  }
+
+  const listeBloc = large(
+    `Notes enregistrées (${toutes.length})`,
+    toutes.length
+      ? toutes.slice().reverse().map(n => {
+          const eleveTrouve = eleves.find(e => e.id === n.eleveId);
+          const nomAffiche = eleveTrouve ? eleveTrouve.pseudo : (n.elevePseudo || n.eleveId);
+          return `<div class="note-ligne">
+            <div>
+              <b>${esc(nomAffiche)}</b> · ${esc(n.matiere)}
+              ${n.titre ? `<span class="badge">${esc(n.titre)}</span>` : ''}
+            </div>
+            <div>
+              <strong>${esc(String(n.note).replace('.', ','))}/20</strong>
+              <button class="suppr" data-id="${esc(n.id)}">Supprimer</button>
+            </div>
+          </div>`;
+        }).join('')
+      : '<p>Aucune note enregistrée pour le moment.</p>'
+  );
+
+  listeBloc.querySelectorAll('.suppr').forEach(btn => {
+    btn.onclick = () => {
+      ecrire('notes2', toutes.filter(x => x.id !== btn.dataset.id));
+      afficher('prof', 'Notes');
+    };
+  });
+
+  out.push(listeBloc);
+  return out;
 }
 
-function appel(choix = 0) {
-  const liste = lire('eleves', []);
+function eleves() {
+  const liste = getEleves();
+  const b = large(
+    `Élèves de la ${CLASSE} (${liste.length})`,
+    liste.map((e, i) => `<div class="coche">
+      <span><b>${esc(e.pseudo)}</b>${e.discordId ? ` <span class="badge">ID : ${esc(e.discordId)}</span>` : ' <span class="badge">Pseudo Discord</span>'}</span>
+      <button class="suppr" data-n="${i}">Retirer</button>
+    </div>`).join('') || '<p>Aucun élève inscrit pour le moment.</p>'
+  );
+  b.querySelectorAll('.suppr').forEach(x => {
+    x.onclick = () => {
+      const next = liste.filter((_, idx) => idx !== Number(x.dataset.n));
+      ecrire('eleves', next);
+      afficher('prof', 'Élèves');
+    };
+  });
+
+  const form = formulaire(
+    'Inscrire un élève (compte Discord)',
+    `<input name="pseudo" required placeholder="Pseudo Discord de l’élève (ex. : alex_roblox)">
+     <input name="discordId" placeholder="ID Discord (optionnel, ex. : 123456789012345678)">`,
+    d => {
+      const pseudo = (d.pseudo || '').trim();
+      const discordId = (d.discordId || '').trim();
+      if (!pseudo) return;
+      const doublon = liste.some(e =>
+        norm(e.pseudo) === norm(pseudo) || (discordId && e.discordId === discordId)
+      );
+      if (doublon) return afficher('prof', 'Élèves');
+      const nouvel = {
+        id: discordId || crypto.randomUUID(),
+        pseudo,
+        discordId
+      };
+      const next = [...liste, nouvel].sort((a, z) => a.pseudo.localeCompare(z.pseudo));
+      ecrire('eleves', next);
+      afficher('prof', 'Élèves');
+    }
+  );
+
+  return [form, b];
+}
+
+function appel(choix = choixAppel) {
+  const liste = getEleves().map(e => e.pseudo);
   if (!liste.length) return [bloc('Appel', ['Ajoute d’abord tes élèves dans l’onglet Élèves.'])];
   const maintenant = new Date(), jour = maintenant.toLocaleDateString('sv');
-  const cours = COURS.filter(c => c[0] === maintenant.getDay() - 1).map(c => c[1] + ' ' + c[2]);
+  const idxJour = Math.max(0, maintenant.getDay() - 1);
+  const cours = COURS.filter(c => c[0] === idxJour).map(c => c[1] + ' ' + c[2]);
   if (!cours.length) cours.push('Appel du jour');
-  const cle = compte + ' ' + jour + ' ' + cours[choix], saisie = lire('appels', {})[cle] || {};
-  const b = large('Appel du ' + jourFr(jour), `<select>${cours.map((c, i) => `<option value="${i}" ${i === choix ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+  const safeChoix = Math.min(Math.max(0, choix), cours.length - 1);
+  choixAppel = safeChoix;
+
+  const cle = compte + ' ' + jour + ' ' + cours[safeChoix];
+  const saisie = lire('appels', {})[cle] || {};
+  const b = large('Appel du ' + jourFr(jour), `<select>${cours.map((c, i) => `<option value="${i}" ${i === safeChoix ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     <p>L’appel s’enregistre automatiquement.</p>
-    ${liste.map(n => { const e = saisie[n] || {}; return `<div class="appel" data-nom="${esc(n)}"><strong>${esc(n)}</strong>
-      <label><input type="checkbox" name="absent" ${e.absent ? 'checked' : ''}> Absent</label>
-      <label><input type="checkbox" name="retard" ${e.retard ? 'checked' : ''}> Retard</label>
-      <input name="obs" maxlength="200" placeholder="Observation" aria-label="Observation" value="${esc(e.obs || '')}"></div>`; }).join('')}`);
-  b.querySelector('select').onchange = e => $('contenu').replaceChildren(...appel(Number(e.target.value)));
+    ${liste.map(n => {
+      const e = saisie[n] || {};
+      return `<div class="appel" data-nom="${esc(n)}"><strong>${esc(n)}</strong>
+        <label><input type="checkbox" name="absent" ${e.absent ? 'checked' : ''}> Absent</label>
+        <label><input type="checkbox" name="retard" ${e.retard ? 'checked' : ''}> Retard</label>
+        <input name="obs" maxlength="200" placeholder="Observation" aria-label="Observation" value="${esc(e.obs || '')}"></div>`;
+    }).join('')}`);
+
+  b.querySelector('select').onchange = e => {
+    choixAppel = Number(e.target.value);
+    $('contenu').replaceChildren(...appel(choixAppel));
+  };
   b.querySelectorAll('.appel').forEach(l => l.oninput = e => {
     const [abs, ret, obs] = l.querySelectorAll('input');
     if (e.target === abs && abs.checked) ret.checked = false;
@@ -307,16 +502,16 @@ function special(role, page) {
   if (page === 'Accueil') return accueil(role);
   if (page === 'Emploi du temps') return edt(prof);
   if (page === 'Devoirs') return devoirs(prof);
+  if (page === 'Notes') return notesVue(prof);
   if (page === 'Élèves') return eleves();
-  if (page === 'Appel') return appel();
-  if (page === 'Messagerie') return [bloc('Vie scolaire', ['Pense à justifier ton absence.']), bloc('Mme Luau', ['Très bon travail sur le dernier TP !'])];
+  if (page === 'Appel') return appel(choixAppel);
+  if (page === 'Messagerie') return [bloc('Messagerie', ['Aucun message pour le moment.'])];
 }
 
 function afficher(role, page) {
   [...$('menu').children].forEach(b => b.setAttribute('aria-current', b.textContent === page));
   const zone = $('contenu');
   zone.replaceChildren(...(special(role, page) || PAGES[role][page].map(([t, l]) => bloc(t, l))));
-  if (page === 'Notes') zone.prepend(graphique());
 }
 
 function connecter(role) {
@@ -346,7 +541,12 @@ function demanderMotDePasse(session) {
       await ouvrir({ ...session, mdp: mot });
     } else {
       $('res').hidden = false;
-      const causes = { mdp: 'Mot de passe incorrect.', session: 'Discord refusé : vérifie le secret DISCORD_CLIENT_ID, ou reconnecte-toi.', membre: 'Le bot ne te trouve pas sur le serveur : vérifie GUILD_ID, DISCORD_BOT_TOKEN et que le bot est invité.', serveur: 'Erreur dans la fonction : vérifie que base.sql a été exécuté.' };
+      const causes = {
+        mdp: 'Mot de passe incorrect.',
+        session: 'Discord refusé : vérifie le secret DISCORD_CLIENT_ID, ou reconnecte-toi.',
+        membre: 'Le bot ne te trouve pas sur le serveur : vérifie GUILD_ID, DISCORD_BOT_TOKEN et que le bot est invité.',
+        serveur: 'Erreur dans la fonction : vérifie que base.sql a été exécuté.'
+      };
       $('res').textContent = causes[erreur] || 'Fonction injoignable (' + erreur + ') : vérifie son nom (api), son déploiement et Verify JWT désactivé.';
     }
   };
@@ -366,8 +566,12 @@ async function ouvrir({ token, role, mdp }) {
   localStorage.setItem('session', JSON.stringify({ token, role, mdp }));
   $('accueil').hidden = true;
   $('contenu').hidden = $('menu').hidden = $('qui').hidden = false;
-  moi = { nom: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png' };
-  if (compte) moi.nom = compte;
+  moi = {
+    id: String(u.id || ''),
+    nom: compte || u.global_name || u.username,
+    globalName: u.global_name || u.username,
+    avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : 'https://cdn.discordapp.com/embed/avatars/0.png'
+  };
   $('nom').textContent = moi.nom + (role === 'prof' ? '\nProfesseur' : '\nClasse ' + CLASSE);
   $('photo').src = moi.avatar;
   $('menu').replaceChildren(...Object.keys(PAGES[role]).map(nom => {
